@@ -1,0 +1,209 @@
+# requests_TP.http — TP J3 : changement de statut (A) et file de préparation (B)
+# Extension VS Code « REST Client ». Aucun vrai jeton dans ce fichier.
+#
+# MODE D'EMPLOI
+#  1. Démarrer l'API (npm run dev) après `npm run db:init`.
+#  2. Créer le personnel dans un second terminal (voir README_RENDU.md, « Comptes de démonstration »).
+#  3. Faire une COPIE LOCALE de ce fichier (ex. requests_TP.local.http, ignorée par Git),
+#     y exécuter les connexions, puis coller les jetons reçus à la place des COLLER_TOKEN_*.
+#  4. Exécuter les requêtes DANS L'ORDRE : le statut d'une commande est un état qui avance.
+#  5. Après « Alice crée une commande », reporter l'id reçu dans @commandeId.
+
+@base = http://localhost:3002
+@aliceToken = COLLER_TOKEN_ALICE
+@employeToken = COLLER_TOKEN_EMPLOYE
+@adminToken = COLLER_TOKEN_ADMIN
+@commandeId = 1
+
+
+# ============================================================
+# 0. PRÉPARATION
+# ============================================================
+
+### Inscription d'Alice — 201 (rôle étudiant imposé par le serveur)
+POST {{base}}/api/auth/register
+Content-Type: application/json
+
+{"email":"alice@example.test","password":"MotDePasseDemo2026!"}
+
+### Connexion Alice (étudiante) — 200, copier le token dans @aliceToken
+POST {{base}}/api/auth/login
+Content-Type: application/json
+
+{"email":"alice@example.test","password":"MotDePasseDemo2026!"}
+
+### Connexion employé — 200, copier le token dans @employeToken (compte créé par script)
+POST {{base}}/api/auth/login
+Content-Type: application/json
+
+{"email":"employe@example.test","password":"MotDePasseDemo2026!"}
+
+### Connexion admin — 200, copier le token dans @adminToken (compte créé par script)
+POST {{base}}/api/auth/login
+Content-Type: application/json
+
+{"email":"admin@example.test","password":"MotDePasseDemo2026!"}
+
+### Alice crée une commande — 201, statut « en_attente ». Reporter l'id dans @commandeId
+POST {{base}}/api/commandes
+Authorization: Bearer {{aliceToken}}
+Content-Type: application/json
+
+{"lignes":[{"platId":1,"quantite":1}]}
+
+
+# ============================================================
+# B. FILE DE PRÉPARATION — avant les changements de statut
+# ============================================================
+
+### File de préparation (employé) — 200, contient la commande « en_attente », tri par id croissant
+GET {{base}}/api/commandes/a-preparer
+Authorization: Bearer {{employeToken}}
+
+
+# ============================================================
+# A. ERREURS — la commande est encore « en_attente »
+# ============================================================
+
+### 409 — saut interdit : en_attente → prete
+PATCH {{base}}/api/commandes/{{commandeId}}/statut
+Authorization: Bearer {{employeToken}}
+Content-Type: application/json
+
+{"statut":"prete"}
+
+### 409 — répétition interdite : en_attente → en_attente
+PATCH {{base}}/api/commandes/{{commandeId}}/statut
+Authorization: Bearer {{employeToken}}
+Content-Type: application/json
+
+{"statut":"en_attente"}
+
+### 400 — statut absent
+PATCH {{base}}/api/commandes/{{commandeId}}/statut
+Authorization: Bearer {{employeToken}}
+Content-Type: application/json
+
+{}
+
+### 400 — « annulee » n'est pas un statut cible autorisé dans ce TP
+PATCH {{base}}/api/commandes/{{commandeId}}/statut
+Authorization: Bearer {{employeToken}}
+Content-Type: application/json
+
+{"statut":"annulee"}
+
+### 400 — statut inconnu
+PATCH {{base}}/api/commandes/{{commandeId}}/statut
+Authorization: Bearer {{employeToken}}
+Content-Type: application/json
+
+{"statut":"en_cuisine"}
+
+### 400 — identifiant invalide
+PATCH {{base}}/api/commandes/abc/statut
+Authorization: Bearer {{employeToken}}
+Content-Type: application/json
+
+{"statut":"en_preparation"}
+
+### 404 — commande inconnue, données valides
+PATCH {{base}}/api/commandes/999999/statut
+Authorization: Bearer {{employeToken}}
+Content-Type: application/json
+
+{"statut":"en_preparation"}
+
+### 401 — sans jeton
+PATCH {{base}}/api/commandes/{{commandeId}}/statut
+Content-Type: application/json
+
+{"statut":"en_preparation"}
+
+### 401 — jeton invalide
+PATCH {{base}}/api/commandes/{{commandeId}}/statut
+Authorization: Bearer FAUX
+Content-Type: application/json
+
+{"statut":"en_preparation"}
+
+### 403 — étudiant connecté (même propriétaire de la commande)
+PATCH {{base}}/api/commandes/{{commandeId}}/statut
+Authorization: Bearer {{aliceToken}}
+Content-Type: application/json
+
+{"statut":"en_preparation"}
+
+### 401 — file de préparation sans jeton
+GET {{base}}/api/commandes/a-preparer
+
+### 403 — file de préparation pour un étudiant
+GET {{base}}/api/commandes/a-preparer
+Authorization: Bearer {{aliceToken}}
+
+
+# ============================================================
+# A. SUCCÈS — faire avancer la commande pas à pas
+# ============================================================
+
+### 200 — en_attente → en_preparation (employé)
+PATCH {{base}}/api/commandes/{{commandeId}}/statut
+Authorization: Bearer {{employeToken}}
+Content-Type: application/json
+
+{"statut":"en_preparation"}
+
+### Vérification — la file contient encore la commande, maintenant « en_preparation » (200)
+GET {{base}}/api/commandes/a-preparer
+Authorization: Bearer {{employeToken}}
+
+### 409 — répétition interdite : en_preparation → en_preparation
+PATCH {{base}}/api/commandes/{{commandeId}}/statut
+Authorization: Bearer {{employeToken}}
+Content-Type: application/json
+
+{"statut":"en_preparation"}
+
+### 200 — en_preparation → prete (un administrateur peut aussi le faire)
+PATCH {{base}}/api/commandes/{{commandeId}}/statut
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{"statut":"prete"}
+
+### Vérification — la commande « prete » a quitté la file de préparation (200)
+GET {{base}}/api/commandes/a-preparer
+Authorization: Bearer {{employeToken}}
+
+### 409 — retour arrière interdit : prete → en_preparation
+PATCH {{base}}/api/commandes/{{commandeId}}/statut
+Authorization: Bearer {{employeToken}}
+Content-Type: application/json
+
+{"statut":"en_preparation"}
+
+### 200 — prete → livree
+PATCH {{base}}/api/commandes/{{commandeId}}/statut
+Authorization: Bearer {{employeToken}}
+Content-Type: application/json
+
+{"statut":"livree"}
+
+### 409 — « livree » est terminal : plus aucune transition (même répétée)
+PATCH {{base}}/api/commandes/{{commandeId}}/statut
+Authorization: Bearer {{employeToken}}
+Content-Type: application/json
+
+{"statut":"livree"}
+
+### Vérification — relecture de la commande : statut « livree » persisté (200)
+GET {{base}}/api/commandes/{{commandeId}}
+Authorization: Bearer {{employeToken}}
+
+### Vérification — file de préparation : [] s'il ne reste aucune commande à traiter (200)
+GET {{base}}/api/commandes/a-preparer
+Authorization: Bearer {{employeToken}}
+
+### Vérification — Alice voit toujours sa commande avec le statut à jour (200)
+GET {{base}}/api/commandes/miennes
+Authorization: Bearer {{aliceToken}}

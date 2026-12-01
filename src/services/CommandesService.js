@@ -2,6 +2,23 @@ import { HttpError } from "../errors/HttpError.js";
 import { Role } from "../enums/Role.js";
 import { StatutCommande } from "../enums/StatutCommande.js";
 
+// Workflow strict : chaque statut n'a qu'un seul successeur autorisé.
+// LIVREE n'a pas de clé : c'est un état terminal.
+// ANNULEE n'a pas de clé non plus : hors périmètre de ce TP.
+const TRANSITIONS = Object.freeze({
+  [StatutCommande.EN_ATTENTE]: StatutCommande.EN_PREPARATION,
+  [StatutCommande.EN_PREPARATION]: StatutCommande.PRETE,
+  [StatutCommande.PRETE]: StatutCommande.LIVREE,
+});
+
+// Statuts qu'un client peut demander. ANNULEE est exclu (400).
+// EN_ATTENTE reste « demandable » : le demander est une transition interdite (409).
+const STATUTS_DEMANDABLES = Object.freeze(
+  Object.values(StatutCommande).filter(
+    (statut) => statut !== StatutCommande.ANNULEE,
+  ),
+);
+
 export class CommandesService {
   constructor(repo, platsRepo, transaction) {
     this.repo = repo;
@@ -36,6 +53,55 @@ export class CommandesService {
     }
 
     return commande;
+  };
+
+  // File de préparation : ce qui reste à traiter pour la cuisine.
+  getAPreparer = () => {
+    return this.repo.getAllByStatuts([
+      StatutCommande.EN_ATTENTE,
+      StatutCommande.EN_PREPARATION,
+    ]);
+  };
+
+  updateStatut = (rawId, body) => {
+    const id = Number(rawId);
+
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      throw new HttpError(400, "Identifiant invalide");
+    }
+
+    // Seul body.statut est lu : aucun autre champ du corps n'est utilisé.
+    const statutDemande = body?.statut;
+
+    if (
+      typeof statutDemande !== "string" ||
+      !STATUTS_DEMANDABLES.includes(statutDemande)
+    ) {
+      throw new HttpError(400, "Statut absent ou non autorisé");
+    }
+
+    // Lecture, contrôle et écriture dans une seule transaction (verrou d'écriture immédiat).
+    return this.transaction(() => {
+      const commande = this.repo.getOneById(id);
+
+      if (!commande) {
+        throw new HttpError(404, "Commande introuvable");
+      }
+
+      if (TRANSITIONS[commande.statut] !== statutDemande) {
+        throw new HttpError(
+          409,
+          `Transition interdite : ${commande.statut} → ${statutDemande}`,
+        );
+      }
+
+      // Garde-fou : l'UPDATE ne réussit que si le statut n'a pas bougé entre-temps.
+      if (!this.repo.updateStatut(id, commande.statut, statutDemande)) {
+        throw new HttpError(409, "La commande a été modifiée entre-temps");
+      }
+
+      return this.repo.getOneById(id);
+    });
   };
 
   validateLigne = (ligne) => {

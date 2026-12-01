@@ -8,3 +8,7 @@ data/
 *.sqlite-shm
 *.sqlite-journal
 requests.local.http
+# Copies locales des requetes (contiennent des jetons)
+*.local.http
+# Verrou npm non livre (il declenche une recompilation de better-sqlite3)
+package-lock.json
