@@ -11,6 +11,16 @@ export class CommandesController {
     res.json(this.service.getMiennes(req.user.id));
   };
 
+  getAPreparer = (req, res) => {
+    res.json(this.service.getAPreparer());
+  };
+
+  updateStatut = (req, res) => {
+    const commande = this.service.updateStatut(req.params.id, req.body);
+
+    res.json(commande);
+  };
+
   getOneById = (req, res) => {
     const commande = this.service.getOneById(req.params.id, req.user);
 
