@@ -1,0 +1,111 @@
+@base = http://localhost:3002
+@aliceToken = COLLER_TOKEN_ALICE
+@bobToken = COLLER_TOKEN_BOB
+@employeToken = COLLER_TOKEN_EMPLOYE
+@adminToken = COLLER_TOKEN_ADMIN
+@commandeId = 1
+
+### Santé — 200
+GET {{base}}/health
+
+### Catalogue public — 200
+GET {{base}}/api/plats?disponible=true
+
+### Inscription Alice — 201, rôle etudiant malgré le corps
+POST {{base}}/api/auth/register
+Content-Type: application/json
+
+{"email":"alice@example.test","password":"MotDePasseDemo2026!","role":"admin"}
+
+### Inscription Bob — 201
+POST {{base}}/api/auth/register
+Content-Type: application/json
+
+{"email":"bob@example.test","password":"MotDePasseDemo2026!"}
+
+### Connexion Alice — 200, copier le token localement
+POST {{base}}/api/auth/login
+Content-Type: application/json
+
+{"email":"alice@example.test","password":"MotDePasseDemo2026!"}
+
+### Connexion Bob — 200
+POST {{base}}/api/auth/login
+Content-Type: application/json
+
+{"email":"bob@example.test","password":"MotDePasseDemo2026!"}
+
+### Connexion employé — créer le compte avec le script d'abord
+POST {{base}}/api/auth/login
+Content-Type: application/json
+
+{"email":"employe@example.test","password":"MotDePasseDemo2026!"}
+
+### Connexion admin — créer le compte avec le script d'abord
+POST {{base}}/api/auth/login
+Content-Type: application/json
+
+{"email":"admin@example.test","password":"MotDePasseDemo2026!"}
+
+### Mauvais mot de passe — 401
+POST {{base}}/api/auth/login
+Content-Type: application/json
+
+{"email":"alice@example.test","password":"MotDePasseInvalide!"}
+
+### Sans token — 401
+GET {{base}}/api/commandes/miennes
+
+### Token invalide — 401
+GET {{base}}/api/commandes/miennes
+Authorization: Bearer FAUX
+
+### Étudiant sur historique global — 403
+GET {{base}}/api/commandes
+Authorization: Bearer {{aliceToken}}
+
+### Employé sur historique global — 200
+GET {{base}}/api/commandes
+Authorization: Bearer {{employeToken}}
+
+### Étudiant tente de créer un plat — 403
+POST {{base}}/api/plats
+Authorization: Bearer {{aliceToken}}
+Content-Type: application/json
+
+{"nom":"Salade","prix":7,"stock":5}
+
+### Admin crée un plat — 201
+POST {{base}}/api/plats
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{"nom":"Salade","prix":7,"stock":5}
+
+### Alice crée une commande — 201, userId du token (pas du corps)
+POST {{base}}/api/commandes
+Authorization: Bearer {{aliceToken}}
+Content-Type: application/json
+
+{"userId":999999,"lignes":[{"platId":1,"quantite":1}]}
+
+### Reporter l'id de la commande créée dans commandeId
+### Alice lit sa commande — 200
+GET {{base}}/api/commandes/{{commandeId}}
+Authorization: Bearer {{aliceToken}}
+
+### Bob tente de lire la commande d'Alice — 404
+GET {{base}}/api/commandes/{{commandeId}}
+Authorization: Bearer {{bobToken}}
+
+### Employé lit cette commande — 200
+GET {{base}}/api/commandes/{{commandeId}}
+Authorization: Bearer {{employeToken}}
+
+### Historique Alice — 200
+GET {{base}}/api/commandes/miennes
+Authorization: Bearer {{aliceToken}}
+
+### Historique Bob — 200, pas de commandes d'Alice
+GET {{base}}/api/commandes/miennes
+Authorization: Bearer {{bobToken}}

@@ -1,0 +1,22 @@
+{
+  "name": "pausedej-api",
+  "version": "3.0.0",
+  "description": "PauseD\u00e9j \u2014 r\u00e9f\u00e9rence J3 matin, architecture orient\u00e9e objet",
+  "scripts": {
+    "test": "node --test",
+    "start": "node src/app.js",
+    "dev": "node --watch src/app.js",
+    "db:init": "node scripts/init-db.js",
+    "staff:create": "node scripts/create-staff.js"
+  },
+  "keywords": [],
+  "type": "module",
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "bcryptjs": "^3.0.3",
+    "jsonwebtoken": "^9.0.3"
+  },
+  "private": true
+}
